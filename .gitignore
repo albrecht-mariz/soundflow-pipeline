@@ -31,3 +31,8 @@ data/
 Thumbs.db
 
 pipeline_diagram.txt
+
+.claude/
+.DS_Store
+*.local
+*.log
