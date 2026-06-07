@@ -23,20 +23,19 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Install uv
+        uses: astral-sh/setup-uv@v3
+
       - name: Install all dependencies
-        run: |
-          pip install -r mock_api/requirements.txt
-          pip install -r pipeline/requirements.txt
-          pip install -r dbt_project/requirements.txt
-          pip install ruff
+        run: uv sync --extra api --extra pipeline --extra dbt --extra dev
 
       - name: Lint Python files
-        run: ruff check mock_api/ pipeline/ bulk_backfill.py validate_patterns.py
+        run: uv run ruff check mock_api/ pipeline/ bulk_backfill.py validate_patterns.py
 
       - name: Start mock API
         run: |
           cd mock_api
-          uvicorn app:app --host 0.0.0.0 --port 8000 &
+          uv run uvicorn app:app --host 0.0.0.0 --port 8000 &
           for i in $(seq 1 20); do
             if curl -sf http://localhost:8000/health > /dev/null; then break; fi
             sleep 1
@@ -55,7 +54,7 @@ jobs:
         env:
           SOUNDFLOW_API_URL: "http://localhost:8000"
           DUCKDB_PATH: "../soundflow.duckdb"
-        run: python pipeline.py --dry-run
+        run: uv run python pipeline.py --dry-run
 
       - name: Run pipeline with small backfill (3 days)
         working-directory: pipeline
@@ -63,35 +62,35 @@ jobs:
           SOUNDFLOW_API_URL: "http://localhost:8000"
           DUCKDB_PATH: "../soundflow.duckdb"
         run: |
-          START=$(python -c "from datetime import date, timedelta; print((date.today()-timedelta(days=3)).isoformat())")
-          python pipeline.py --start-date "$START"
+          START=$(uv run python -c "from datetime import date, timedelta; print((date.today()-timedelta(days=3)).isoformat())")
+          uv run python pipeline.py --start-date "$START"
 
       - name: Install dbt packages
         working-directory: dbt_project
-        run: dbt deps
+        run: uv run dbt deps
 
       - name: Lint SQL files
         working-directory: dbt_project
-        run: sqlfluff lint models/ tests/
+        run: uv run sqlfluff lint models/ tests/
 
       - name: Run dbt models
         working-directory: dbt_project
         env:
           DUCKDB_PATH: "../soundflow.duckdb"
-        run: dbt run --target dev --profiles-dir .
+        run: uv run dbt run --target dev --profiles-dir .
 
       - name: Run dbt tests
         working-directory: dbt_project
         env:
           DUCKDB_PATH: "../soundflow.duckdb"
-        run: dbt test --target dev --profiles-dir .
+        run: uv run dbt test --target dev --profiles-dir .
 
       - name: Generate dbt docs
         if: github.ref == 'refs/heads/main'
         working-directory: dbt_project
         env:
           DUCKDB_PATH: "../soundflow.duckdb"
-        run: dbt docs generate --target prod --profiles-dir .
+        run: uv run dbt docs generate --target prod --profiles-dir .
 
       - name: Publish dbt docs to GitHub Pages
         if: github.ref == 'refs/heads/main'

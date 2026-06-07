@@ -6,23 +6,22 @@
 DUCKDB_PATH ?= soundflow.duckdb
 API_URL      ?= http://localhost:8000
 START_DATE   ?= $(shell python -c "from datetime import date, timedelta; print((date.today()-timedelta(days=7)).isoformat())")
-DBT          ?= /c/Users/acmar/Documents/venv/soundflow312/Scripts/dbt
+UV           := uv
+DBT          := uv run dbt
 
 help:   ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
 
 # ── Setup ──────────────────────────────────────────────────────────────────────
 
-setup: ## Install all Python dependencies locally
-	pip install -r mock_api/requirements.txt
-	pip install -r pipeline/requirements.txt
-	pip install -r dbt_project/requirements.txt
-	cd dbt_project && dbt deps
+setup: ## Install all Python dependencies locally (uses uv)
+	$(UV) sync --extra api --extra pipeline --extra dbt --extra dev
+	cd dbt_project && $(DBT) deps
 
 # ── Mock API ───────────────────────────────────────────────────────────────────
 
 api: ## Start the mock API server (background)
-	cd mock_api && uvicorn app:app --host 0.0.0.0 --port 8000 --reload
+	cd mock_api && $(UV) run uvicorn app:app --host 0.0.0.0 --port 8000 --reload
 
 api-check: ## Test API health and sample endpoints
 	@echo "Health:"; curl -s $(API_URL)/health | python -m json.tool
@@ -32,11 +31,11 @@ api-check: ## Test API health and sample endpoints
 # ── Pipeline ───────────────────────────────────────────────────────────────────
 
 pipeline: ## Run dlt ingestion for yesterday
-	cd pipeline && SOUNDFLOW_API_URL=$(API_URL) DUCKDB_PATH=../$(DUCKDB_PATH) python pipeline.py
+	cd pipeline && SOUNDFLOW_API_URL=$(API_URL) DUCKDB_PATH=../$(DUCKDB_PATH) $(UV) run python pipeline.py
 
 backfill: ## Backfill events from START_DATE (default: 7 days ago)
 	@echo "Backfilling from $(START_DATE) ..."
-	cd pipeline && SOUNDFLOW_API_URL=$(API_URL) DUCKDB_PATH=../$(DUCKDB_PATH) python pipeline.py --start-date $(START_DATE)
+	$(UV) run python bulk_backfill.py --start-date $(START_DATE)
 
 # ── dbt ────────────────────────────────────────────────────────────────────────
 
@@ -66,7 +65,7 @@ docker-down: ## Stop all docker-compose services
 
 test: ## Run dbt tests and print DuckDB table counts
 	cd dbt_project && DUCKDB_PATH=../$(DUCKDB_PATH) $(DBT) test --profiles-dir .
-	@python - <<'EOF'
+	@$(UV) run python - <<'EOF'
 	import duckdb
 	con = duckdb.connect("$(DUCKDB_PATH)", read_only=True)
 	for schema, tbl in [("raw","artists"),("raw","tracks"),("raw","users"),("raw","stream_events"),
