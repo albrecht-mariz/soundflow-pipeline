@@ -40,6 +40,8 @@ def build_metrics_context(schema_path: pathlib.Path | str = _DEFAULT_SCHEMA) -> 
         model_name: str = model["name"]
         model_label: str = model.get("meta", {}).get("label", model_name)
         lines.append(f"\n## Explore: {model_label} (model: {model_name})")
+        if model.get("description"):
+            lines.append(model["description"].strip())
 
         dimensions: list[str] = []
         metrics: list[str] = []
@@ -47,17 +49,18 @@ def build_metrics_context(schema_path: pathlib.Path | str = _DEFAULT_SCHEMA) -> 
         for col in model.get("columns", []):
             col_name: str = col["name"]
             meta: dict[str, Any] = col.get("meta", {})
+            description: str = col.get("description", "").strip()
 
             dim: dict[str, Any] | None = meta.get("dimension")
             if dim:
                 dim_label = dim.get("label", col_name)
                 dim_type = dim.get("type", "string")
-                dimensions.append(f"  - {col_name} ({dim_type}) → \"{dim_label}\"")
+                dimensions.append(f"  - {col_name} ({dim_type}) → \"{dim_label}\": {description}")
 
             for metric_key, metric_def in meta.get("metrics", {}).items():
                 m_label = metric_def.get("label", metric_key)
                 m_type = metric_def.get("type", "")
-                metrics.append(f"  - {metric_key} ({m_type}) → \"{m_label}\" [on {col_name}]")
+                metrics.append(f"  - {metric_key} ({m_type}) → \"{m_label}\" [on {col_name}: {description}]")
 
         if dimensions:
             lines.append("Dimensions:")

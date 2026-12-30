@@ -134,6 +134,26 @@ def _query_streams(intent: dict[str, Any]) -> dict:
                     "title": f"Streams by platform – last {days}d",
                     "summary": "  ".join(f"{k}: {v:,}" for k, v in totals.items())}
 
+        elif "subscription" in breakdown:
+            df = con.execute(
+                """
+                SELECT SUM(streams_free)    AS free,
+                       SUM(streams_premium) AS premium,
+                       SUM(streams_family)  AS family,
+                       SUM(streams_student) AS student
+                FROM   marts.daily_listening_stats
+                WHERE  event_date >= current_date - INTERVAL (?) DAY
+                """,
+                [days],
+            ).df()
+            totals = {name: int(df[name].iloc[0]) for name in df.columns}
+            pie_df = pd.DataFrame(list(totals.items()), columns=["subscription", "streams"])
+            img = render_chart(pie_df, "pie", f"Streams by Subscription — last {days}d",
+                               x_col="subscription", y_col="streams")
+            return {"type": "chart", "image_bytes": img,
+                    "title": f"Streams by subscription – last {days}d",
+                    "summary": "  ".join(f"{k}: {v:,}" for k, v in totals.items())}
+
         else:
             df = con.execute(
                 """
@@ -177,15 +197,15 @@ def _query_completion_rate(intent: dict[str, Any]) -> dict:
     with _conn() as con:
         df = con.execute(
             """
-            SELECT event_date, completion_rate_pct, skip_rate_pct
+            SELECT 100.0 * SUM(completed_streams) / SUM(total_streams) AS completion_rate_pct,
+                   100.0 * SUM(skipped_streams) / SUM(total_streams)   AS skip_rate_pct
             FROM   marts.daily_listening_stats
             WHERE  event_date >= current_date - INTERVAL (?) DAY
-            ORDER  BY event_date
             """,
             [days],
         ).df()
-    avg_c = round(float(df["completion_rate_pct"].mean()), 1)
-    avg_s = round(float(df["skip_rate_pct"].mean()), 1)
+    avg_c = round(float(df["completion_rate_pct"].iloc[0]), 1)
+    avg_s = round(float(df["skip_rate_pct"].iloc[0]), 1)
     return {
         "type": "text",
         "text": (
@@ -250,16 +270,16 @@ def _query_top_tracks(intent: dict[str, Any]) -> dict:
             """
             SELECT track_title, artist_name, genre,
                    SUM(stream_count) AS total_streams,
-                   ROUND(AVG(completion_rate_pct), 1) AS avg_completion_pct
+                   ROUND(100.0 * SUM(completions) / SUM(stream_count), 1) AS completion_pct
             FROM   marts.top_tracks_daily
             WHERE  event_date >= current_date - INTERVAL (?) DAY
-            GROUP  BY track_title, artist_name, genre
+            GROUP  BY track_id, track_title, artist_name, genre
             ORDER  BY total_streams DESC
             LIMIT  10
             """,
             [days],
         ).df()
-    return {"type": "table", "text": f"*Top 10 tracks — last {days} days*\n{_df_to_slack_table(df)}"}
+    return {"type": "table", "text": f"*Top 10 tracks — last {days} days* (counts only days in the daily top 100)\n{_df_to_slack_table(df)}"}
 
 
 def _query_user_activity(intent: dict[str, Any]) -> dict:
