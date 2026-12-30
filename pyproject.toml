@@ -1,0 +1,30 @@
+[project]
+name = "soundflow-pipeline"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = []
+
+[project.optional-dependencies]
+api = [
+    "fastapi==0.115.6",
+    "uvicorn[standard]==0.34.0",
+    "faker==37.1.0",
+]
+pipeline = [
+    "dlt[duckdb]>=1.15.0",
+    "requests>=2.32.0",
+    "numpy>=1.26.0",
+    "pandas>=2.0.0",
+]
+dbt = [
+    "dbt-core>=1.9.0",
+    "dbt-duckdb>=1.9.0",
+    "sqlfluff>=3.0.0",
+    "sqlfluff-templater-dbt>=3.0.0",
+]
+dev = [
+    "ruff",
+]
+
+[tool.ruff]
+line-length = 100

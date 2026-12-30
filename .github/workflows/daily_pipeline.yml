@@ -32,6 +32,9 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Install uv
+        uses: astral-sh/setup-uv@v3
+
       # ------------------------------------------------------------------
       # 3. Restore previous DuckDB database (artifact from last run)
       # ------------------------------------------------------------------
@@ -46,13 +49,13 @@ jobs:
       # ------------------------------------------------------------------
       # 4. Start mock API
       # ------------------------------------------------------------------
-      - name: Install mock API dependencies
-        run: pip install -r mock_api/requirements.txt
+      - name: Install all dependencies
+        run: uv sync --extra api --extra pipeline --extra dbt
 
       - name: Start mock API server
         run: |
           cd mock_api
-          uvicorn app:app --host 0.0.0.0 --port 8000 &
+          uv run uvicorn app:app --host 0.0.0.0 --port 8000 &
           echo "Waiting for API to be ready..."
           for i in $(seq 1 20); do
             if curl -sf http://localhost:8000/health > /dev/null; then
@@ -65,9 +68,6 @@ jobs:
       # ------------------------------------------------------------------
       # 5. Run dlt pipeline
       # ------------------------------------------------------------------
-      - name: Install pipeline dependencies
-        run: pip install -r pipeline/requirements.txt
-
       - name: Run dlt ingestion
         working-directory: pipeline
         env:
@@ -76,38 +76,35 @@ jobs:
         run: |
           START_DATE="${{ github.event.inputs.start_date }}"
           if [ -n "$START_DATE" ]; then
-            python pipeline.py --start-date "$START_DATE"
+            uv run python pipeline.py --start-date "$START_DATE"
           else
-            python pipeline.py
+            uv run python pipeline.py
           fi
 
       # ------------------------------------------------------------------
       # 6. Run dbt transformations
       # ------------------------------------------------------------------
-      - name: Install dbt dependencies
-        run: pip install -r dbt_project/requirements.txt
-
       - name: Install dbt packages
         working-directory: dbt_project
-        run: dbt deps
+        run: uv run dbt deps
 
       - name: Run dbt models
         working-directory: dbt_project
         env:
           DUCKDB_PATH: "../soundflow.duckdb"
-        run: dbt run --target prod --profiles-dir .
+        run: uv run dbt run --target prod --profiles-dir .
 
       - name: Run dbt tests
         working-directory: dbt_project
         env:
           DUCKDB_PATH: "../soundflow.duckdb"
-        run: dbt test --target prod --profiles-dir .
+        run: uv run dbt test --target prod --profiles-dir .
 
       - name: Generate dbt docs
         working-directory: dbt_project
         env:
           DUCKDB_PATH: "../soundflow.duckdb"
-        run: dbt docs generate --target prod --profiles-dir .
+        run: uv run dbt docs generate --target prod --profiles-dir .
 
       # ------------------------------------------------------------------
       # 7. Upload updated DuckDB database
@@ -134,8 +131,7 @@ jobs:
       # ------------------------------------------------------------------
       - name: Print DuckDB summary
         run: |
-          pip install duckdb --quiet
-          python - <<'EOF'
+          uv run python - <<'EOF'
           import duckdb, os
           con = duckdb.connect("soundflow.duckdb", read_only=True)
           print("\n=== Raw Layer ===")
